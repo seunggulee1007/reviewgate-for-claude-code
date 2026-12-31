@@ -1,0 +1,158 @@
+{
+  "extends": "98-editor-eslint.json",
+  "name": "editor-eslint-problems",
+  "description": "tsserver's and ESLint's real answers for the same TypeScript file (ESLint 9.39 with @eslint/js and typescript-eslint recommended, no-unused-vars at warn; TypeScript 5.9), the count and its list open with both sources — at 900 × 560 too, where a long rule (@typescript-eslint/no-explicit-any) goes under its message ending in \u2026 and never takes the message's place.",
+  "state": {
+    "lint": {
+      "config": "eslint.config.mjs",
+      "version": "9.39.5",
+      "allowed": true,
+      "ts": true
+    }
+  },
+  "replies": {
+    "project_file": {
+      "type": "project_file",
+      "path": "src/checkout/discount.ts",
+      "lines": [
+        "import type { Item } from \"./types\";",
+        "",
+        "export const RATE: number = \"0.1\";",
+        "",
+        "export function subtotal(items: Item[]): number {",
+        "  const unused = 1;",
+        "  return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
+        "}",
+        "",
+        "export function loadItems(): Promise<Item[]> {",
+        "  return fetch(\"/api/items\").then((res: any) => res.json());",
+        "}",
+        ""
+      ],
+      "isBinary": false,
+      "truncated": false,
+      "size": 318,
+      "edit": {
+        "version": "v1",
+        "text": "import type { Item } from \"./types\";\n\nexport const RATE: number = \"0.1\";\n\nexport function subtotal(items: Item[]): number {\n  const unused = 1;\n  return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n}\n\nexport function loadItems(): Promise<Item[]> {\n  return fetch(\"/api/items\").then((res: any) => res.json());\n}\n"
+      }
+    },
+    "file_diagnostics": {
+      "type": "result",
+      "ok": true
+    }
+  },
+  "steps": [
+    {
+      "click": "File src/checkout/discount.ts"
+    },
+    {
+      "waitFor": "Edit file"
+    },
+    {
+      "click": "Edit file"
+    },
+    {
+      "waitFor": "File editor text"
+    },
+    {
+      "wait": 400
+    },
+    {
+      "event": {
+        "type": "diagnostics",
+        "path": "src/checkout/discount.ts",
+        "version": {
+          "$lastCommand": "file_diagnostics",
+          "field": "version"
+        },
+        "source": "ts",
+        "status": "ok",
+        "diagnostics": [
+          {
+            "line": 3,
+            "column": 14,
+            "endLine": 3,
+            "endColumn": 18,
+            "severity": "error",
+            "message": "Type 'string' is not assignable to type 'number'.",
+            "code": "2322",
+            "source": "ts"
+          },
+          {
+            "line": 6,
+            "column": 9,
+            "endLine": 6,
+            "endColumn": 15,
+            "severity": "info",
+            "message": "'unused' is declared but its value is never read.",
+            "code": "6133",
+            "source": "ts"
+          },
+          {
+            "line": 10,
+            "column": 17,
+            "endLine": 10,
+            "endColumn": 26,
+            "severity": "info",
+            "message": "This may be converted to an async function.",
+            "code": "80006",
+            "source": "ts"
+          }
+        ]
+      }
+    },
+    {
+      "event": {
+        "type": "diagnostics",
+        "path": "src/checkout/discount.ts",
+        "version": {
+          "$lastCommand": "file_diagnostics",
+          "field": "version"
+        },
+        "source": "eslint",
+        "status": "ok",
+        "diagnostics": [
+          {
+            "line": 11,
+            "column": 41,
+            "endLine": 11,
+            "endColumn": 44,
+            "severity": "error",
+            "message": "Unexpected any. Specify a different type.",
+            "code": "@typescript-eslint/no-explicit-any",
+            "source": "eslint"
+          },
+          {
+            "line": 6,
+            "column": 9,
+            "endLine": 6,
+            "endColumn": 15,
+            "severity": "warning",
+            "message": "'unused' is assigned a value but never used.",
+            "code": "@typescript-eslint/no-unused-vars",
+            "source": "eslint"
+          }
+        ]
+      }
+    },
+    {
+      "waitFor": "Problem count"
+    },
+    {
+      "click": "Problem count"
+    },
+    {
+      "waitFor": "Problem list"
+    },
+    {
+      "expect": {
+        "testid": "Problem list",
+        "inside": true
+      }
+    },
+    {
+      "wait": 300
+    }
+  ]
+}

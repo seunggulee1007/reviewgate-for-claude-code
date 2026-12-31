@@ -115,4 +115,14 @@ describe("the offer and the question as drawn (§85.10)", () => {
     expect(ask).toContain(">허용</button>");
     expect(ask).toContain(">취소</button>");
   });
+
+  it("the question opens on 취소: Return or Space alone never runs the project's ESLint; 허용 stays blue", async () => {
+    const { LintConsentView } = await import("./DiagnosticsBar");
+    const ask = renderToStaticMarkup(createElement(LintConsentView, { config: ".eslintrc.json", busy: false }));
+    const tag = (label: string) => new RegExp(`<button[^>]*>${label}</button>`).exec(ask)?.[0] ?? "";
+    expect(tag("취소")).toContain("autofocus");
+    expect(tag("허용")).not.toContain("autofocus");
+    expect(tag("허용")).toContain('class="primary"');
+    expect(tag("허용")).toContain("data-no-default");
+  });
 });

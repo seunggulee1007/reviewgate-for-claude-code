@@ -1,7 +1,7 @@
 {
   "extends": "04-review.json",
   "name": "eslint-consent",
-  "description": "A TypeScript file in the editor of a project with an ESLint config not allowed yet (PROTOCOL §85.10): the header's ESLint button pressed — the question before the project's own ESLint runs its config and plugins.",
+  "description": "A TypeScript file in the editor of a project with an ESLint config not allowed yet (PROTOCOL §85.10): the header's ESLint button pressed — the question before the project's own ESLint runs its config and plugins. It opens on Cancel, and Ctrl+Enter leaves it open: no key alone runs the project's ESLint.",
   "state": {
     "lint": {
       "config": "eslint.config.mjs",
@@ -40,6 +40,10 @@
     "file_diagnostics": {
       "type": "result",
       "ok": true
+    },
+    "lint_consent": {
+      "type": "result",
+      "ok": true
     }
   },
   "steps": [
@@ -72,6 +76,31 @@
     },
     {
       "waitFor": "Lint consent"
+    },
+    {
+      "expect": {
+        "selector": "[data-testid=\"Lint consent\"] [data-testid=\"Cancel\"]",
+        "focused": true
+      }
+    },
+    {
+      "key": "Enter",
+      "ctrl": true
+    },
+    {
+      "wait": 200
+    },
+    {
+      "expect": {
+        "testid": "Lint consent",
+        "inside": true
+      }
+    },
+    {
+      "expect": {
+        "selector": "[data-testid=\"Lint consent\"] [data-testid=\"Cancel\"]",
+        "focused": true
+      }
     },
     {
       "expect": {

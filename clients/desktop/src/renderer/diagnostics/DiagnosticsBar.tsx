@@ -138,7 +138,7 @@ export function LintOfferView({ config, unavailable }: { config: string; unavail
   );
 }
 
-/** §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what it runs: the project's config and its plugins; 허용 sends the consent. */
+/** §85.10: "이 프로젝트의 ESLint를 실행할까요?" — what it runs: the project's config and its plugins; 허용 sends the consent (it opens on 취소). */
 export function LintConsentDialog() {
   const asking = useLintConsent((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
   const busy = useLintConsent((s) => s.busy);
@@ -157,6 +157,7 @@ export function LintConsentView({ config, busy }: { config: string; busy: boolea
         </>
       }
       confirmLabel={t("Allow")}
+      consent
       busy={busy}
       onConfirm={() => void answerLintConsent(true)}
       onCancel={() => void answerLintConsent(false)}
@@ -248,7 +249,7 @@ export function BuildTailView({ run, running }: { run: BuildCheckEvent | null; r
   );
 }
 
-/** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check. */
+/** §85.5: "이 프로젝트의 빌드를 실행할까요?" — what runs, in monospace; Allow sends the consent and then the check (it opens on 취소). */
 export function BuildConsentDialog() {
   const asking = useBuildCheck((s) => s.asking && s.root === rootNow()); // another project's question is not this one's
   const busy = useBuildCheck((s) => s.busy);
@@ -268,6 +269,7 @@ export function BuildConsentView({ command, busy }: { command: string; busy: boo
         </>
       }
       confirmLabel={t("Allow and check")}
+      consent
       busy={busy}
       onConfirm={() => void answerConsent(true)}
       onCancel={() => void answerConsent(false)}
@@ -311,6 +313,10 @@ export function ProblemListView({ list, others = [] }: { list: readonly Diagnost
   );
 }
 
+/**
+ * A problem: its message first. When the source and place do not fit beside it (a long ESLint rule in a narrow pane), they
+ * go to a second line of the row, where the source shrinks with an ellipsis and the place stays; the tooltip has it all.
+ */
 function ProblemRow({ d, onClick }: { d: Diagnostic; onClick: () => void }) {
   const words = SEVERITY_WORD();
   return (
@@ -323,8 +329,13 @@ function ProblemRow({ d, onClick }: { d: Diagnostic; onClick: () => void }) {
       data-testid="Problem"
     >
       <span className={`diag-dot ${d.severity}`} aria-label={words[d.severity]} />
-      <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
-      <span className="caption muted mono diag-where">{sourceLabel(d)} · {d.line}:{d.column}</span>
+      <span className="diag-text">
+        <span className="diag-message truncate">{d.message.split("\n")[0]}</span>
+        <span className="caption muted mono diag-where">
+          <span className="diag-source truncate">{sourceLabel(d)}</span>
+          <span className="diag-pos">· {d.line}:{d.column}</span>
+        </span>
+      </span>
     </button>
   );
 }

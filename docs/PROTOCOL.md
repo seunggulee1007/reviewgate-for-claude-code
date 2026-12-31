@@ -9209,7 +9209,8 @@ styles. A screen that uses them gets these without a change of its own.
   bottom row (`.actions`: Commit, Create PR, Submit review, Make commits, Compact, Done). The field being edited ends its
   editing first, as on the Mac (a setting that saves when it loses the focus saves), and gets the focus back if the
   dialog stays. A field's own ⌘↩ never runs as well, so nothing is sent twice. With the button off, none in the row, or
-  a danger one as the strongest (a confirm to revert: Cancel has the focus), the key goes on as before; with ⌥ or ⇧ it is
+  a danger one as the strongest (a confirm to revert: Cancel has the focus), or a consent's (`data-no-default`: allow
+  the project's build, its ESLint, a plugin's install), the key goes on as before; with ⌥ or ⇧ it is
   not this key, and the Enter that ends a Korean composition is not either. The lanes that own the dialogs put "(⌘↩)" in
   their buttons' tooltips.
 - **A dialog's title and buttons stay where they are** (Electron). The title and the bottom button row (a last
@@ -9222,6 +9223,12 @@ styles. A screen that uses them gets these without a change of its own.
   Revert them, Revert N parts, Revert anyway, Remove, Force remove, Initialize anyway) has Cancel focused, so Return or
   Space cancels and never runs the red button by itself — Tab reaches it (the red button had the focus, so one Return
   reverted). Any other confirm (Switch project, Accept and send, Take over) keeps its action focused, as before.
+- **A consent to run the project's code opens on Cancel too** (Electron, `ConfirmDialog consent`; the plugin install's own
+  confirm). The compile check's "이 프로젝트의 빌드를 실행할까요?" (85.5), ESLint's "이 프로젝트의 ESLint를 실행할까요?" (85.10) and
+  a plugin's install (72.3) have Cancel focused and no default button (`data-no-default`), so neither Return / Enter, Space
+  nor Ctrl+Enter grants the consent by itself — a click, or Tab and then Enter, does. The action stays blue (primary): it
+  undoes nothing. Before, it had the focus, so an Enter right after the question opened (a second Enter after
+  `/plugin install x`) ran the project's build scripts, its ESLint config and plugins, or the plugin's hooks.
 - **Buttons answer the press; list rows show the focus** (Electron, styles.css). A button held down — by the mouse, or
   Space on a focused one — is a shade darker than its hover (8 %), the primary one too (its hover brightens it), and a
   plain one is filled as on hover; one that is off (`disabled`, or `aria-disabled` with a reason to show) does not press.
@@ -13034,7 +13041,9 @@ type PluginsReloadedEvent = { type: "plugins_reloaded"; applied: boolean; held: 
     --scope user`): install — "플러그인의 hook과 MCP 서버는 내 권한으로 실행돼요 — 믿을 수 있는 것만 설치해요 …" and the
     terminal's three scopes (나에게, 모든 프로젝트에서 (user) · 이 저장소의 모두에게 (project) · 나에게, 이 저장소에서만
     (local); without a project only user); uninstall; a marketplace's add (declared in the user settings) and remove
-    ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요").
+    ("그 마켓플레이스에서 설치한 플러그인도 모두 제거해요"). On Windows the install's opens with 취소 focused and has no
+    default button (§55.10's consent rule; `/plugin install x` opens it from the composer, and a second Enter installed it);
+    the Mac's sheet still has **설치** as its default button.
   - While a command runs, its line ("claude plugin install x 실행 중…") shows and every other action is disabled with
     "claude plugin 명령이 실행 중이에요"; then the CLI's own message (✓, or ⚠ "claude plugin install 실패: …") and,
     folded, its output (monospaced, selectable), and the lists are read again. ↻ asks for them again.
@@ -16021,7 +16030,8 @@ ANSI colours and `\r` dropped):
   (a newer save stops the older check). Before the user ever pressed the button: never.
 - **Consent.** `build_check_needs_consent` opens a dialog: "이 프로젝트의 빌드를 실행할까요?" — "컴파일 검사는 프로젝트의 빌드
   스크립트(Gradle/Maven)를 실행해요. 믿을 수 있는 프로젝트에서만 허용하세요." — the command in monospace — **허용하고 검사** /
-  취소. 허용 sends `build_check_consent {allow: true}` then `build_check`. Settings (Mac: Settings › Review; Windows: Settings ›
+  취소, neither the default: Return (Enter) alone never allows it. 허용 sends `build_check_consent {allow: true}` then
+  `build_check`. Settings (Mac: Settings › Review; Windows: Settings ›
   Review › Code navigation) lists "컴파일 검사 허용됨" for the open project with **허용 취소** (`allow: false`) while
   `allowed`.
 - **Marks.** A finished check's `files` mark the files as 85.2 does (source `javac` / `kotlinc`), in the file view and the
@@ -16086,7 +16096,11 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   count and list.
 - **Header and list.** "오류 N · 경고 M" (+ "+ 더 있어요") at the start of the header's button row, so the file's name keeps
   the first; a click opens the list under the header
-  (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column. F8 /
+  (≤ 132 px, scrolled, so the text keeps most of a 1000 × 637 window), a click on a problem goes to its line and column.
+  A row is the message, then the source and place (`eslint(@typescript-eslint/no-unused-vars) · 6:9`) at its right; when
+  they do not fit beside the message they go to a second line of the row, where a long source ends in "…" and the place
+  stays — the message never gives way to them (a long ESLint rule had cut it to "'u…" in a 1000 × 637 window). The row's
+  tooltip has the severity, place, source and the whole message. F8 /
   Shift+F8 go to the next / previous one in the editor.
 - **The compile check (Java / Kotlin).** `buildModel.ts` (pure: the latest `runId`, the last answered run's files, what the
   header says, `unavailable` in the user's words) and `buildStore.ts` (the requests, the question, the files edited since).
@@ -16098,7 +16112,9 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   cancelled run says nothing and its marks stay. The marks of a file typed in since are dimmed. On save: only after the user
   ran the check in that project in this window, while `allowed` and not `unavailable`, and quietly (no question, no toast).
   `build_check_needs_consent` opens 85.5's question with the command and a line that the project's own Gradle / Maven runs
-  whatever its scripts hold, for this folder only; **허용하고 검사** sends the consent, then the check. Settings › 리뷰 › 코드
+  whatever its scripts hold, for this folder only; it opens with 취소 focused and has no default button (Enter, Space or
+  Ctrl+Enter alone cancels or does nothing; Tab reaches **허용하고 검사**, which stays blue); **허용하고 검사** sends the
+  consent, then the check. Settings › 리뷰 › 코드
   탐색 shows "컴파일 검사 허용됨" with **허용 취소** (or "아직 허용 안 됨") for the open project.
   The engine counts `runId` from 1 again when it starts again: a lower `runId` is dropped only when it is a `cancelled` one
   (an older run a newer request stopped, whose event may come after the newer reply); any other lower one starts the runs
@@ -16110,7 +16126,8 @@ marks, `DiagnosticsBar.tsx` the header's count and state and the list under it.
   `allowed`, the header of a file ESLint would lint (JavaScript; TypeScript / Vue only with `ts` / `vue`: a file the config
   skips gets no offer it could not keep) in the editor and the project file view has a small **ESLint** button, off with
   85.10's reason while `unavailable`; a click opens 85.10's question with the config's name and a line that the config can
-  run any code it loads, for this folder only; **허용** sends `lint_consent {allow: true}`. The shown files are asked about
+  run any code it loads, for this folder only — opened, as the compile check's, with 취소 focused and no default button, so
+  Enter alone never allows it; **허용** sends `lint_consent {allow: true}`. The shown files are asked about
   again when the engine's state says `allowed` (false before — the user's 허용, or another window's), so a file only ESLint
   answers (the setting off) is sent once it is allowed. `lint_consent_failed` says "허용을 저장하지 못했어요" with the
   engine's text and leaves the question open; another project opened while it is open closes it (it was about the
@@ -16337,7 +16354,8 @@ lint?: { config: string;       // the config ESLint reads: "eslint.config.mjs", 
   has a small **ESLint** button (tooltip "이 프로젝트의 ESLint(`<config>`)로 검사해요"); off with `unavailable` as its
   tooltip ("이 프로젝트에 ESLint가 설치되어 있지 않아요 — 의존성을 먼저 설치해 주세요"). A click asks: "이 프로젝트의 ESLint를
   실행할까요?" — "ESLint는 프로젝트의 설정 파일(`<config>`)과 그 플러그인을 실행해요. 믿을 수 있는 프로젝트에서만
-  허용하세요." — **허용** / 취소. 허용 sends `lint_consent {allow: true}`, then `file_diagnostics` again for what is shown.
+  허용하세요." — **허용** / 취소, neither the default: Return (Enter) alone never allows it. 허용 sends
+  `lint_consent {allow: true}`, then `file_diagnostics` again for what is shown.
   Never asked by itself: only the button asks.
 - **Settings** (where 85.5's "컴파일 검사 허용됨" is) lists "ESLint 허용됨" for the open project with **허용 취소**
   (`lint_consent {allow: false}`) while `allowed`. A `state.lint` that is gone or says `allowed: false` (revoked in another

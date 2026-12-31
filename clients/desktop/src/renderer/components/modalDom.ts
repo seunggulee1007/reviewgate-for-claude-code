@@ -123,13 +123,14 @@ export function isDefaultButtonKey(e: ImeKeyLike & { metaKey: boolean; ctrlKey: 
 /**
  * The dialog's default button: one marked `data-default`, else the primary button of its last button row (`.actions`,
  * the row at the bottom — Commit, Create PR, Submit review, Done). None when it is disabled, or when the row's strongest
- * button is a danger one (a confirm to revert has no default: Cancel has the focus).
+ * button is a danger one (a confirm to revert has no default: Cancel has the focus) or says `data-no-default` (a consent
+ * to run the project's code is given by a click, or Tab and Enter — never by a key alone).
  */
 export function defaultButton(root: HTMLElement): HTMLButtonElement | null {
   const own = <T extends Element>(list: NodeListOf<T>): T[] => Array.from(list).filter((el) => el.closest('[role="dialog"]') === root);
   const marked = own(root.querySelectorAll<HTMLButtonElement>("button[data-default]"));
   const rows = own(root.querySelectorAll<HTMLElement>(".actions"));
-  const primary = rows.length > 0 ? own(rows[rows.length - 1]!.querySelectorAll<HTMLButtonElement>("button.primary")) : [];
+  const primary = rows.length > 0 ? own(rows[rows.length - 1]!.querySelectorAll<HTMLButtonElement>("button.primary:not([data-no-default])")) : [];
   const button = marked[marked.length - 1] ?? primary[primary.length - 1] ?? null;
   return button && !button.disabled && button.getAttribute("aria-disabled") !== "true" ? button : null;
 }
