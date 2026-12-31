@@ -7417,11 +7417,12 @@ type ProjectSearchMatch = { path: string; line: number; text: string };
     marked by Core `FindPattern.projectSearch` with the switches the reply was searched with, kept with it in
     `CodeBrowserStore.searchPattern` — a regex when the reply says `regex`, a whole word by the engine's rule above, a
     `\Q` without `\E` closed as there (the find bars keep ICU's `\b`); a query ICU cannot compile marks nothing and says so in red under the field — the engine's
-    `invalid_regex` reason once it refused this very query (`answeredKey`; never an earlier query's), else "Invalid regex"
+    `invalid_regex` reason once it refused this very query (`currentSearchError`, by `answeredKey`; never an earlier query's), else "Invalid regex"
     with ICU's reason in the tooltip; once the engine answered it with matches, its summary instead, ICU's reason in the
     summary's tooltip; a row's "Find in Project" turns it off; a regular expression marks a row within
     `FindBudget.rowLimit`, 50 ms, and a row it runs out on stays unmarked); "12 matches in 3 files" (with "only the first 500" / "stopped
-    after 20 s"); the matches by file — the file's name, folder and count, then line number and the line without its indent,
+    after 20 s"), or in red the engine's refusal — `currentSearchError` too: once the query or a switch changes the old
+    refusal goes (it stayed until the next answer, and for good on a one-character query); the matches by file — the file's name, folder and count, then line number and the line without its indent,
     the query marked; a click opens the file at that line (the header at its first match), the open one is highlighted. A
     newer search drops an older reply; showing the tab again does not search again.
   - **For other views**: `AppState.openProjectFile(path:line:)` takes a repo-relative path or an absolute one inside the

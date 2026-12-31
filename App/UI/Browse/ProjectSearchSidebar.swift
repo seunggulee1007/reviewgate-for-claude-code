@@ -64,7 +64,7 @@ struct ProjectSearchSidebar: View {
                     if regexProblem == nil { statusText(browser).help(typed.error ?? "") }
                 }
                 if let problem = regexProblem {
-                    Text(verbatim: (answered ? browser.searchError : nil) ?? CodeBrowserText.invalidRegex())
+                    Text(verbatim: browser.currentSearchError ?? CodeBrowserText.invalidRegex())
                         .font(.caption)
                         .foregroundStyle(.red)
                         .lineLimit(2)
@@ -104,7 +104,7 @@ struct ProjectSearchSidebar: View {
 
     @ViewBuilder
     private func statusText(_ browser: CodeBrowserStore) -> some View {
-        if let error = browser.searchError {
+        if let error = browser.currentSearchError {
             Text(verbatim: error).font(.caption).foregroundStyle(.red).lineLimit(2)
         } else if let reply = browser.searchReply {
             Text(verbatim: CodeBrowserText.summary(reply, files: browser.searchGroups.count))

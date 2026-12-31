@@ -306,8 +306,13 @@ import Testing
         let key = CodeBrowserStore.searchKey(query: "((", caseSensitive: false, wholeWord: false, regex: true)
         #expect(browser.answeredKey == key && browser.searchError == CodeBrowserText.invalidRegex("missing closing parenthesis"))
         #expect(browser.searchPattern.isEmpty)
+        #expect(browser.currentSearchError == browser.searchError)
+        browser.caseSensitive = true   // another switch: another search, the error is not its
+        #expect(browser.currentSearchError == nil)
+        browser.caseSensitive = false
         browser.searchQuery = "("   // not searched (one character): the error above answers another query
         #expect(browser.answeredKey != CodeBrowserStore.searchKey(query: browser.searchQuery, caseSensitive: false, wholeWord: false, regex: true))
+        #expect(browser.searchError != nil && browser.currentSearchError == nil)
         browser.searchQuery = ""
         await app.searchProject()
         #expect(browser.answeredKey == nil && browser.searchPattern.isEmpty)
