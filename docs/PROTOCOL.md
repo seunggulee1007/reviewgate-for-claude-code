@@ -14034,7 +14034,7 @@ desktop. With the setting below on (off by default), each window goes back to th
   desktop) and `ev=` (the kind of event being handled: `mouse-down`, `key-down`, `gesture`, `appkit`, `system`, …,
   `none`, or `raw<n>`). `space-changed` also carries `appWinsHere=` (how many visible app windows are on the active
   desktop). Once per launch a `dock-prefs` line reads (never writes) the Dock's `workspaces-auto-swoosh` and
-  `mru-spaces`: `swoosh=` / `mru=` `on`, `off` or `default` (not set).
+  `mru-spaces`: `swoosh=` / `mru=` `on`, `off`, `default` (not set) or `other` (set, but not a boolean).
   `space-changed` and `app-active` also carry `lagMs=` — how long the main run loop's current pass had been busy when
   the line was written (since the loop last woke, read by a run-loop observer: no timer, no extra wake-ups) — and, when
   there is a current event, `evAgeMs=` (how long ago it was made) and `evKind=` (its kind, as `ev=`). For an activation
@@ -14055,8 +14055,8 @@ desktop. With the setting below on (off by default), each window goes back to th
     key window on another one, and activating can swing the user back. The app does not change the key window then: at
     `didBecomeActive` a late system activation cannot be told from the user picking a window on another desktop (the
     Dock's window list, Mission Control, a notification, whose handler runs after the activation), and a window made
-    key there could start a new back-and-forth or take the focus from another display. The diagnostics below measure
-    the delay instead.
+    key there could start a new back-and-forth or take the focus from another display. The diagnostics above (`lagMs`,
+    `evAgeMs`) measure the delay instead.
   - Tests: Core `SpaceFocusPolicyTests`.
 
 ## 79. The guide (코드 해설)

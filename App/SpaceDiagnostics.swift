@@ -99,7 +99,7 @@ enum SpaceDiagnostics {
         }
     }
 
-    /// A Dock preference (read only, `com.apple.dock`): `on`, `off` or `default` (not set).
+    /// A Dock preference (read only, `com.apple.dock`): `on`, `off`, `default` (not set) or `other` (set, not a boolean).
     private static func dockPref(_ key: String) -> String {
         guard let value = CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString) else { return "default" }
         return (value as? Bool).map { $0 ? "on" : "off" } ?? "other"
